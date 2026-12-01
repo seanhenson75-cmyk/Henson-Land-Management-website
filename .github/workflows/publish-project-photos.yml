@@ -1,49 +1,79 @@
 name: Publish uploaded project photos
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/publish-project-photos.yml'
-      - '*.heic'
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  convert-and-publish:
+  commit-compressed-photos:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: python -m pip install Pillow pillow-heif
-      - name: Convert HEIC images and add gallery
+      - name: Download compressed JPEGs from the approved preview
         run: |
-          python - <<'PY'
+          set -euo pipefail
+          BASE="https://henson-seo-preview-20261201.hensonlandmgmt.workers.dev"
+          curl -fsSL "$BASE/IMG_20261113_151155.jpg" -o "IMG_20261113_151155.jpg"
+          curl -fsSL -L "$BASE/IMG_20261113_151155%20%281%29.jpg" -o "IMG_20261113_151155 (1).jpg"
+          curl -fsSL "$BASE/IMG_20261113_151156.jpg" -o "IMG_20261113_151156.jpg"
+          curl -fsSL -L "$BASE/IMG_20261113_151156%20%281%29.jpg" -o "IMG_20261113_151156 (1).jpg"
+          curl -fsSL -L "$BASE/IMG_20261113_151156%20%282%29.jpg" -o "IMG_20261113_151156 (2).jpg"
+          curl -fsSL -L "$BASE/IMG_20261113_151156%20%283%29.jpg" -o "IMG_20261113_151156 (3).jpg"
+          curl -fsSL "$BASE/file_000000009480822f9840d3336876c337.jpg" -o "file_000000009480822f9840d3336876c337.jpg"
+          mkdir -p img
+          curl -fsSL "$BASE/img/IMG_20261008_155509.jpg" -o "img/IMG_20261008_155509.jpg"
+          curl -fsSL "$BASE/img/IMG_20261008_155442.jpg" -o "img/IMG_20261008_155442.jpg"
+          curl -fsSL "$BASE/img/IMG_20261009_092059.jpg" -o "img/IMG_20261009_092059.jpg"
+          python3 - <<'PY'
           from pathlib import Path
-          from PIL import Image
-          from pillow_heif import register_heif_opener
-          register_heif_opener()
-          names=['IMG_20261009_092059','IMG_20261008_155442','IMG_20261008_155509']
-          Path('img').mkdir(exist_ok=True)
-          for name in names:
-              source=Path(name+'.heic')
-              if not source.exists(): continue
-              with Image.open(source) as im:
-                  im.convert('RGB').save(Path('img')/(name+'.jpg'), 'JPEG', quality=86, optimize=True)
-          gallery='<section class="section" style="background:#f0ede5"><h2>More Real Project Photos</h2><p>Additional photos from our recent property clearing work, showing different views of the site.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px;max-width:1100px">'+''.join('<figure style="margin:0"><img src="/img/'+n+'.jpg" alt="Henson Land Management property clearing project photo" loading="lazy" style="width:100%;height:auto;border-radius:8px"><figcaption>Property clearing project view</figcaption></figure>' for n in names)+'</div></section>'
-          for page in ['forestry-mulching/index.html','pond-creek-bank-clearing/index.html']:
-              p=Path(page)
-              html=p.read_text()
-              if 'More Real Project Photos' not in html:
-                  html=html.replace('</main>',gallery+'</main>')
-                  p.write_text(html)
+          expected = {
+            "IMG_20261113_151155.jpg": 189711,
+            "IMG_20261113_151155 (1).jpg": 196456,
+            "IMG_20261113_151156.jpg": 189392,
+            "IMG_20261113_151156 (1).jpg": 148665,
+            "IMG_20261113_151156 (2).jpg": 174215,
+            "IMG_20261113_151156 (3).jpg": 145085,
+            "file_000000009480822f9840d3336876c337.jpg": 189743,
+            "img/IMG_20261008_155509.jpg": 191144,
+            "img/IMG_20261008_155442.jpg": 189177,
+            "img/IMG_20261009_092059.jpg": 191779,
+          }
+          for name, size in expected.items():
+              actual = Path(name).stat().st_size
+              print(f"{actual:8d}  expected {size:8d}  {name}")
+              if actual != size:
+                  raise SystemExit(f"size mismatch for {name}: {actual} != {size}")
+          print("all sizes match")
           PY
-      - name: Commit converted photos and galleries
+      - name: Commit compressed photos
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add img/*.jpg forestry-mulching/index.html pond-creek-bank-clearing/index.html
-          git diff --cached --quiet || (git commit -m "Publish converted customer project photos on service pages" && git push)
+          git add \
+            "IMG_20261113_151155.jpg" \
+            "IMG_20261113_151155 (1).jpg" \
+            "IMG_20261113_151156.jpg" \
+            "IMG_20261113_151156 (1).jpg" \
+            "IMG_20261113_151156 (2).jpg" \
+            "IMG_20261113_151156 (3).jpg" \
+            "file_000000009480822f9840d3336876c337.jpg" \
+            "img/IMG_20261008_155509.jpg" \
+            "img/IMG_20261008_155442.jpg" \
+            "img/IMG_20261009_092059.jpg"
+          git diff --cached --stat
+          git commit -m "Compress homepage and mulching before-and-after photos"
+          git push
+      - name: Restore original workflow and remove one-off file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 - <<'PY'
+          from pathlib import Path
+          Path(".github/workflows/publish-project-photos.yml").write_text('name: Publish uploaded project photos\non:\n  push:\n    branches: [main]\n    paths:\n      - \'.github/workflows/publish-project-photos.yml\'\n      - \'*.heic\'\n  workflow_dispatch:\npermissions:\n  contents: write\njobs:\n  convert-and-publish:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: true\n      - uses: actions/setup-python@v5\n        with:\n          python-version: \'3.11\'\n      - run: python -m pip install Pillow pillow-heif\n      - name: Convert HEIC images and add gallery\n        run: |\n          python - <<\'PY\'\n          from pathlib import Path\n          from PIL import Image\n          from pillow_heif import register_heif_opener\n          register_heif_opener()\n          names=[\'IMG_20261009_092059\',\'IMG_20261008_155442\',\'IMG_20261008_155509\']\n          Path(\'img\').mkdir(exist_ok=True)\n          for name in names:\n              source=Path(name+\'.heic\')\n              if not source.exists(): continue\n              with Image.open(source) as im:\n                  im.convert(\'RGB\').save(Path(\'img\')/(name+\'.jpg\'), \'JPEG\', quality=86, optimize=True)\n          gallery=\'<section class="section" style="background:#f0ede5"><h2>More Real Project Photos</h2><p>Additional photos from our recent property clearing work, showing different views of the site.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px;max-width:1100px">\'+\'\'.join(\'<figure style="margin:0"><img src="/img/\'+n+\'.jpg" alt="Henson Land Management property clearing project photo" loading="lazy" style="width:100%;height:auto;border-radius:8px"><figcaption>Property clearing project view</figcaption></figure>\' for n in names)+\'</div></section>\'\n          for page in [\'forestry-mulching/index.html\',\'pond-creek-bank-clearing/index.html\']:\n              p=Path(page)\n              html=p.read_text()\n              if \'More Real Project Photos\' not in html:\n                  html=html.replace(\'</main>\',gallery+\'</main>\')\n                  p.write_text(html)\n          PY\n      - name: Commit converted photos and galleries\n        run: |\n          git config user.name "github-actions[bot]"\n          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"\n          git add img/*.jpg forestry-mulching/index.html pond-creek-bank-clearing/index.html\n          git diff --cached --quiet || (git commit -m "Publish converted customer project photos on service pages" && git push)\n')
+          print("restored original publish-project-photos.yml")
+          PY
+          rm -f .github/workflows/commit-compressed-seo-photos.yml
+          git add .github/workflows/publish-project-photos.yml .github/workflows/commit-compressed-seo-photos.yml
+          git commit -m "Restore photo workflow after committing compressed images"
+          git push
