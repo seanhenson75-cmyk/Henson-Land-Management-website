@@ -1,0 +1,10 @@
+# Production Worker name. Do not deploy this to production without Sean's approval
+# after he reviews the preview on his phone.
+name = "henson-land-management"
+main = "worker.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+
+[assets]
+directory = "."
+binding = "ASSETS"
