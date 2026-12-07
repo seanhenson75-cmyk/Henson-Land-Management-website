@@ -8,3 +8,6 @@ workers_dev = true
 [assets]
 directory = "."
 binding = "ASSETS"
+# Required so this Worker sees HTML and files. The default serves assets first and
+# would skip the apex/http 301. Production already runs the Worker first.
+run_worker_first = true
