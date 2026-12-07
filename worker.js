@@ -9,6 +9,29 @@ const REDIRECTS = {
   '/forestry-estimator/': '/',
 };
 
+// Single preferred host. Apex and plain http 301 here; workers.dev and localhost do not.
+const CANONICAL_HOST = 'www.hensonlandmgmtllc.com';
+const APEX_HOST = 'hensonlandmgmtllc.com';
+
+function canonicalRedirect(url) {
+  if (url.hostname !== APEX_HOST && url.hostname !== CANONICAL_HOST) return null;
+
+  const dest = new URL(url.href);
+  dest.protocol = 'https:';
+  dest.hostname = CANONICAL_HOST;
+  dest.port = '';
+
+  const mapped = REDIRECTS[url.pathname];
+  if (mapped) {
+    const redirected = new URL(mapped, dest);
+    redirected.search = url.search;
+    return redirected;
+  }
+
+  if (dest.href === url.href) return null;
+  return dest;
+}
+
 const LONG_CACHE = /\.(mp4|m4v|webm|jpe?g|png|webp|gif|heic|js|css|woff2?|ico)$/i;
 
 export default {
@@ -16,10 +39,9 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (REDIRECTS[path]) {
-      const dest = new URL(REDIRECTS[path], url);
-      dest.search = url.search;
-      return Response.redirect(dest.toString(), 301);
+    const canonical = canonicalRedirect(url);
+    if (canonical) {
+      return Response.redirect(canonical.toString(), 301);
     }
 
     const apiPath = path.replace(/\/+$/, '') || '/';
