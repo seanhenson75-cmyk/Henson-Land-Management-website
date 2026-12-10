@@ -1,3 +1,5 @@
+import { adsLabels, quoteConfig, submitQuote } from "./quote-handler.js";
+
 const REDIRECTS = {
   '/septic-installation': '/septic/',
   '/septic-installation/': '/septic/',
@@ -32,6 +34,7 @@ function canonicalRedirect(url) {
   return dest;
 }
 
+const LEAD_PAGES = new Set(['/', '/forestry-mulching', '/septic', '/septic-installation-laurens-sc', '/septic-installation-greenwood-sc', '/land-clearing', '/land-clearing-laurens-sc', '/excavation-grading', '/driveways-drainage', '/forestry-mulching-laurens-sc', '/forestry-mulching-greenwood-sc', '/excavation-laurens-sc', '/commercial-property-clearing-greenville-spartanburg', '/pond-creek-bank-clearing', '/kudzu-clearing', '/honeysuckle-brush-removal']);
 const LONG_CACHE = /\.(mp4|m4v|webm|jpe?g|png|webp|gif|heic|js|css|woff2?|ico)$/i;
 
 export default {
@@ -45,6 +48,8 @@ export default {
     }
 
     const apiPath = path.replace(/\/+$/, '') || '/';
+    if (apiPath === '/api/estimate/config') return quoteConfig(request, env);
+    if (apiPath === '/api/estimate') return submitQuote(request, env);
     if (apiPath === '/api/henson-ai' || apiPath === '/api/henson-ai.js') {
       return handleHensonAi(request, env);
     }
@@ -60,11 +65,21 @@ export default {
       headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
     }
 
-    return new Response(res.body, {
+    const response = new Response(res.body, {
       status: res.status,
       statusText: res.statusText,
       headers
     });
+    const tracking = adsLabels(env);
+    if (url.hostname === CANONICAL_HOST && request.method === "GET" &&
+        res.status === 200 && type.includes("text/html") && LEAD_PAGES.has(apiPath) &&
+        Object.values(tracking).some(Boolean)) {
+      return new HTMLRewriter().on("head", {element(head) {
+        head.append('<script defer src="/lead-tracking-v1.js" data-quote="'+tracking.quote+
+          '" data-call="'+tracking.call+'" data-text="'+tracking.text+'"></script>', {html:true});
+      }}).transform(response);
+    }
+    return response;
   }
 };
 
